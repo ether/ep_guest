@@ -88,7 +88,7 @@ If clicking "Log In" shows "Authentication Required" and no login prompt:
     `WWW-Authenticate: Basic ...` header. Without that header the browser shows
     the error page instead of asking for a username and password.
   * Some embedded browsers (for example an app's web view, or a pad shown in a
-    cross-site iframe) never show HTTP basic auth prompts. Open the pad in a
+    cross-site iframe) may not show HTTP basic auth prompts. Open the pad in a
     normal browser tab instead.
 
 ## Installation

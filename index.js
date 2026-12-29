@@ -14,11 +14,21 @@ let user;
 const endpoint = (ep) => `/${encodeURIComponent(pluginName)}/${ep}`;
 const endpointToBase = '..';
 
+// Relative path from the page being rendered back to Etherpad's root, e.g. '../' for /p/foo and
+// '../../' for /p/foo/timeslider. The button links must be relative so that they keep working when
+// a reverse proxy serves Etherpad under a path prefix (e.g. /etherpad/p/foo): an absolute
+// '/ep_guest/login' would leave the prefix and miss Etherpad.
+const pathToRoot = (req) => {
+  const depth = (req.path || '/').split('/').length - 2;
+  return depth > 0 ? '../'.repeat(depth) : './';
+};
+
 const makeLogInOutButton = (req) => {
   const {user: {username} = {}} = req.session;
   const isGuest = username === user.username;
   const ep = isGuest ? 'login' : 'logout';
-  const buttonUri = `${endpoint(ep)}?redirect_uri=${encodeURIComponent(req.url)}`;
+  const buttonUri = `${pathToRoot(req)}${encodeURIComponent(pluginName)}/${ep}` +
+      `?redirect_uri=${encodeURIComponent(req.url)}`;
   const buttonText = isGuest ? 'Log In' : 'Log Out';
   return $.load('')('<div/>')
       .addClass('btn-container')
@@ -33,7 +43,10 @@ const makeLogInOutButton = (req) => {
 // Prevent open redirectors: https://cwe.mitre.org/data/definitions/601.html
 const sanitizeRedirectUrl = (url) => {
   const u = new URL(url, new URL(endpoint('ignored'), 'http://localhost'));
-  return `${endpointToBase}${u.pathname}${u.search}${u.hash}`;
+  // Collapse leading slashes so the result can never look like a protocol-relative URL
+  // ('//host/...'), whatever a reverse proxy in front does with the '..' prefix.
+  const pathname = u.pathname.replace(/^\/+/, '/');
+  return `${endpointToBase}${pathname}${u.search}${u.hash}`;
 };
 
 exports.authenticate = async (hookName, {req}) => {
@@ -81,7 +94,9 @@ exports.eejsBlock_userlist = (hookName, context) => {
 // installing a plugin from the admin page.
 exports.expressCreateServer = (hookName, {app}) => {
   logger.debug(hookName);
-  if (user == null) return;
+  // The routes are registered even while the plugin is disabled (requireAuthentication false),
+  // and each handler checks `user` when it runs. loadSettings runs again when the settings are
+  // reloaded, so the plugin can be switched on or off without the routes going missing.
   // Make sure this plugin's authenticate function is called before any other plugin's authenticate
   // function, otherwise users will not be able to visit pads as the guest user.
   plugins.hooks.authenticate.sort((a, b) => a.part.name === pluginName ? -1 : 0);
@@ -98,21 +113,26 @@ exports.expressCreateServer = (hookName, {app}) => {
   // the beginning after the session is destroyed. I couldn't find a good way to do that other than
   // to force the user to visit a different URL.
   app.get(endpoint('login'), (req, res, next) => {
+    if (user == null) return next();
     (async () => {
       logger.debug(req.url);
       // Use a relative URL when redirecting to the 'forceauth' endpoint in case the reverse proxy
-      // is configured to offset the Etherpad paths (e.g., /etherpad/p/foo instead of /p/foo).
-      const epAndQuery = req.url.split('/').slice(-1)[0].split('?');
-      epAndQuery[0] = 'forceauth';
+      // is configured to offset the Etherpad paths (e.g., /etherpad/p/foo instead of /p/foo). Keep
+      // the query string whole: an unencoded '/' in redirect_uri must not be mistaken for a path
+      // separator.
+      const queryStart = req.url.indexOf('?');
+      const query = queryStart === -1 ? '' : req.url.slice(queryStart);
       await util.promisify(req.session.destroy.bind(req.session))();
-      res.redirect(303, epAndQuery.join('?'));
+      res.redirect(303, `forceauth${query}`);
     })().catch(next);
   });
   app.get(endpoint('forceauth'), (req, res, next) => {
+    if (user == null) return next();
     logger.debug(req.url);
     res.redirect(303, sanitizeRedirectUrl(req.query.redirect_uri || '..'));
   });
   app.get(endpoint('logout'), (req, res, next) => {
+    if (user == null) return next();
     (async () => {
       logger.debug(req.url);
       await util.promisify(req.session.destroy.bind(req.session))();

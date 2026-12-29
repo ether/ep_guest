@@ -77,6 +77,20 @@ guest user, an object like the following is used:
 }
 ```
 
+## Troubleshooting
+
+If clicking "Log In" shows "Authentication Required" and no login prompt:
+
+  * Check that the account you want to log in with is in `users` with a
+    `password`, or that an authentication plugin is installed.
+  * If Etherpad runs behind a reverse proxy, make sure the proxy passes the
+    401 response from `/ep_guest/forceauth` through unchanged, including its
+    `WWW-Authenticate: Basic ...` header. Without that header the browser shows
+    the error page instead of asking for a username and password.
+  * Some embedded browsers (for example an app's web view, or a pad shown in a
+    cross-site iframe) never show HTTP basic auth prompts. Open the pad in a
+    normal browser tab instead.
+
 ## Installation
 
 Install from the Etherpad admin UI (**Admin → Manage Plugins**,

@@ -42,10 +42,17 @@ const makeLogInOutButton = (req) => {
 
 // Prevent open redirectors: https://cwe.mitre.org/data/definitions/601.html
 const sanitizeRedirectUrl = (url) => {
-  const u = new URL(url, new URL(endpoint('ignored'), 'http://localhost'));
+  let u;
+  try {
+    u = new URL(url, new URL(endpoint('ignored'), 'http://localhost'));
+  } catch (err) {
+    return `${endpointToBase}/`; // Unparsable (e.g. 'http://['): go to the start page.
+  }
+  // Other schemes (e.g. 'x:/\\host') keep backslashes in the path, which browsers read as '/'.
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return `${endpointToBase}/`;
   // Collapse leading slashes so the result can never look like a protocol-relative URL
   // ('//host/...'), whatever a reverse proxy in front does with the '..' prefix.
-  const pathname = u.pathname.replace(/^\/+/, '/');
+  const pathname = u.pathname.replace(/^[/\\]+/, '/');
   return `${endpointToBase}${pathname}${u.search}${u.hash}`;
 };
 
@@ -99,7 +106,8 @@ exports.expressCreateServer = (hookName, {app}) => {
   // reloaded, so the plugin can be switched on or off without the routes going missing.
   // Make sure this plugin's authenticate function is called before any other plugin's authenticate
   // function, otherwise users will not be able to visit pads as the guest user.
-  plugins.hooks.authenticate.sort((a, b) => a.part.name === pluginName ? -1 : 0);
+  plugins.hooks.authenticate.sort(
+      (a, b) => (b.part.name === pluginName) - (a.part.name === pluginName));
   // Login is handled by two endpoints:
   //   1. The 'login' endpoint destroys the Express session state and redirects the user to the
   //      'forceauth' endpoint.

@@ -108,6 +108,8 @@ describe(__filename, function () {
     '\\\\evil.example/x',
     'javascript:alert(1)', // eslint-disable-line no-script-url
     'http://localhost//evil.example/x',
+    'x:/\\evil.example/x',
+    'http://[',
   ]) {
     it(`redirect_uri cannot leave the site: ${target}`, async function () {
       for (const ep of ['forceauth', 'logout']) {

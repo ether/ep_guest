@@ -78,6 +78,24 @@ describe(__filename, function () {
     assert.equal(realmOf(res), 'Protected Area');
   });
 
+  it('a plugin using the deprecated authFailure hook still handles the failure', async function () {
+    const fake = {
+      hook_name: 'authFailure',
+      hook_fn_name: 'fake_auth_plugin/index.js:authFailure',
+      part: {name: 'fake_auth_plugin', plugin: 'fake_auth_plugin'},
+      hook_fn: (hookName, {res}) => { res.redirect(302, '/fake-login'); return true; },
+    };
+    const backupHooks = plugins.hooks.authFailure;
+    plugins.hooks.authFailure = [...(backupHooks || []), fake];
+    try {
+      await agent.get('/ep_guest/forceauth?redirect_uri=%2Fp%2Ffoo')
+          .expect(302)
+          .expect('location', '/fake-login');
+    } finally {
+      plugins.hooks.authFailure = backupHooks;
+    }
+  });
+
   it('other plugins\' authnFailure functions run first', async function () {
     const parts = plugins.hooks.authnFailure.map((h) => h.part.name);
     assert.equal(parts[parts.length - 1], 'ep_guest');

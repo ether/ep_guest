@@ -82,6 +82,9 @@ exports.authenticate = async (hookName, {req}) => {
 exports.authnFailure = async (hookName, {req, res}) => {
   if (user == null) return;
   if (req.path !== endpoint('forceauth')) return;
+  // Leave the failure to a plugin that still uses the deprecated authFailure hook (it runs after
+  // authnFailure), so that it can send the user to its own login page.
+  if ((plugins.hooks.authFailure || []).length > 0) return;
   const id = crypto.randomBytes(6).toString('hex');
   res.header('WWW-Authenticate', `Basic realm="Protected Area (login ${id})"`);
   // Same delay as Etherpad's own 401, to slow down password guessing.

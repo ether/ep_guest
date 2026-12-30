@@ -79,12 +79,14 @@ describe(__filename, function () {
   });
 
   it('a plugin using the deprecated authFailure hook still handles the failure', async function () {
+    /* eslint-disable camelcase */
     const fake = {
       hook_name: 'authFailure',
       hook_fn_name: 'fake_auth_plugin/index.js:authFailure',
       part: {name: 'fake_auth_plugin', plugin: 'fake_auth_plugin'},
       hook_fn: (hookName, {res}) => { res.redirect(302, '/fake-login'); return true; },
     };
+    /* eslint-enable camelcase */
     const backupHooks = plugins.hooks.authFailure;
     plugins.hooks.authFailure = [...(backupHooks || []), fake];
     try {

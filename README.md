@@ -91,6 +91,15 @@ If clicking "Log In" shows "Authentication Required" and no login prompt:
     cross-site iframe) may not show HTTP basic auth prompts. Open the pad in a
     normal browser tab instead.
 
+If clicking "Log In" logs you straight in as an account without asking, the
+browser is reusing a username and password it remembered. Browsers keep HTTP
+basic auth credentials until they are closed, and "Log Out" cannot make them
+forget. The login prompt uses a new realm each time so that credentials from
+other pages (such as `/admin`) are not reused, but after you have logged in
+through "Log In" once, the browser sends that account again on the next login.
+To switch to another account, close all browser windows (or all private
+windows) and log in again.
+
 ## Installation
 
 Install from the Etherpad admin UI (**Admin → Manage Plugins**,

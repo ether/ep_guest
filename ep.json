@@ -4,6 +4,7 @@
       "name": "ep_guest",
       "hooks": {
         "authenticate": "",
+        "authnFailure": "",
         "eejsBlock_permissionDenied": "",
         "eejsBlock_userlist": "",
         "expressCreateServer": "",

@@ -1,6 +1,7 @@
 'use strict';
 
 const $ = require('cheerio');
+const crypto = require('crypto');
 const plugins = require('ep_etherpad-lite/static/js/pluginfw/plugin_defs');
 const util = require('util');
 
@@ -73,6 +74,24 @@ exports.authenticate = async (hookName, {req}) => {
   return true;
 };
 
+// Asks for a username and password on the 'forceauth' endpoint. Etherpad's own 401 always uses
+// the realm "Protected Area". A browser that already has a username and password for that realm
+// (for example from logging in to /admin) sends them again without asking, so the user is logged
+// in as that account and never sees a login prompt (#8814 in ether/etherpad). A realm that is new
+// for every challenge makes the browser ask.
+exports.authnFailure = async (hookName, {req, res}) => {
+  if (user == null) return;
+  if (req.path !== endpoint('forceauth')) return;
+  const id = crypto.randomBytes(6).toString('hex');
+  res.header('WWW-Authenticate', `Basic realm="Protected Area (login ${id})"`);
+  // Same delay as Etherpad's own 401, to slow down password guessing.
+  const webaccess = require('ep_etherpad-lite/node/hooks/express/webaccess');
+  const delayMs = webaccess.authnFailureDelayMs == null ? 1000 : webaccess.authnFailureDelayMs;
+  await new Promise((resolve) => setTimeout(resolve, delayMs));
+  res.status(401).send('Authentication Required');
+  return true;
+};
+
 exports.eejsBlock_permissionDenied = (hookName, context) => {
   logger.debug(hookName);
   if (user == null) return;
@@ -108,6 +127,10 @@ exports.expressCreateServer = (hookName, {app}) => {
   // function, otherwise users will not be able to visit pads as the guest user.
   plugins.hooks.authenticate.sort(
       (a, b) => (b.part.name === pluginName) - (a.part.name === pluginName));
+  // Run this plugin's authnFailure function after every other plugin's, so that an authentication
+  // plugin that handles the failure itself (e.g. by redirecting to its login page) still does.
+  plugins.hooks.authnFailure.sort(
+      (a, b) => (a.part.name === pluginName) - (b.part.name === pluginName));
   // Login is handled by two endpoints:
   //   1. The 'login' endpoint destroys the Express session state and redirects the user to the
   //      'forceauth' endpoint.

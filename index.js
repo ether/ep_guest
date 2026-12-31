@@ -57,6 +57,13 @@ const sanitizeRedirectUrl = (url) => {
   return `${endpointToBase}${pathname}${u.search}${u.hash}`;
 };
 
+// Whether a plugin other than this one implements the authnFailure (or the deprecated
+// authFailure) hook, i.e. whether a failed authentication leads somewhere other than Etherpad's own
+// login prompt. Checked on every call because plugins can be installed while Etherpad runs.
+const otherPluginHandlesAuthnFailure = () => ['authnFailure', 'authFailure'].some(
+    (hookName) => (plugins.hooks[hookName] || []).some(
+        (h) => ((h.part && (h.part.plugin || h.part.name)) || '') !== pluginName));
+
 exports.authenticate = async (hookName, {req}) => {
   logger.debug(`${hookName} ${req.url}`);
   if (user == null) return;
@@ -67,12 +74,15 @@ exports.authenticate = async (hookName, {req}) => {
   // Authorization header (the admin login form sends one) or targets /admin-auth, where Etherpad
   // checks for an admin. Otherwise a user logging in as a real admin would be silently logged in as
   // guest (without admin rights), producing the "Login Failed" redirect loop reported in #85.
-  // The admin pages themselves (/admin, /admin/login, ...) are served to the guest like any other
-  // page, so that the admin login form shows up. Deferring there too made a visitor without a
-  // session (for example right after logging out of /admin) get the browser's password prompt or
-  // "Authentication Required" instead of the login form (ether/etherpad#8814).
   if (req.path.toLowerCase().startsWith('/admin-auth')) return;
   if (req.headers.authorization) return;
+  // The admin pages themselves (/admin, /admin/login, ...) are served to the guest so that the
+  // admin login form shows up. Deferring there made a visitor without a session (for example right
+  // after logging out of /admin) get the browser's password prompt or "Authentication Required"
+  // instead of the login form (ether/etherpad#8814). Keep deferring when another plugin handles
+  // authentication failures (for example ep_openid_connect, which sends the visitor to its login
+  // page): its admins log in there, not through the form.
+  if (req.path.toLowerCase().startsWith('/admin') && otherPluginHandlesAuthnFailure()) return;
   req.session.user = user;
   return true;
 };
@@ -192,7 +202,15 @@ exports.loadSettings = async (hookName, {settings}) => {
   if (settings[pluginName] == null) settings[pluginName] = {};
   const s = settings[pluginName];
   s.username = s.username || 'guest';
-  user = settings.users[s.username];
+  const configured = settings.users[s.username];
+  if (configured != null && configured.is_admin) {
+    // Every visitor would be logged in as this account, and so be an admin.
+    logger.error(`disabled: the guest account "${s.username}" has is_admin set in ` +
+                 'settings.users. Remove is_admin from it or set ep_guest.username to another ' +
+                 'account.');
+    return;
+  }
+  user = configured;
   if (user == null) {
     user = settings.users[s.username] = {
       displayname: 'Read-Only Guest',

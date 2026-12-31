@@ -25,7 +25,7 @@ describe(__filename, function () {
     settings.requireAuthentication = true;
     settings.requireAuthorization = false;
     settings.users = {
-      admin: {password: 'admin-password', is_admin: true},
+      admin: {password: 'admin-password', is_admin: true}, // eslint-disable-line camelcase
       user1: {password: 'user1-password'},
     };
     await epGuest.loadSettings('loadSettings', {

@@ -63,12 +63,15 @@ exports.authenticate = async (hookName, {req}) => {
   // If the user is visiting the 'forceauth' endpoint then fall through to the next authenticate
   // plugin (or to the built-in basic auth). This is what forces the real authentication.
   if (req.path === endpoint('forceauth')) return;
-  // Defer to other authn plugins / built-in basic auth when the request
-  // targets the admin pages or carries an explicit Authorization header.
-  // Otherwise a user attempting to log in as a real admin against
-  // /admin/login would be silently logged in as guest (without admin
-  // rights), producing the "Login Failed" redirect loop reported in #85.
-  if (req.path.startsWith('/admin')) return;
+  // Defer to other authn plugins / built-in basic auth when the request carries an explicit
+  // Authorization header (the admin login form sends one) or targets /admin-auth, where Etherpad
+  // checks for an admin. Otherwise a user logging in as a real admin would be silently logged in as
+  // guest (without admin rights), producing the "Login Failed" redirect loop reported in #85.
+  // The admin pages themselves (/admin, /admin/login, ...) are served to the guest like any other
+  // page, so that the admin login form shows up. Deferring there too made a visitor without a
+  // session (for example right after logging out of /admin) get the browser's password prompt or
+  // "Authentication Required" instead of the login form (ether/etherpad#8814).
+  if (req.path.toLowerCase().startsWith('/admin-auth')) return;
   if (req.headers.authorization) return;
   req.session.user = user;
   return true;
